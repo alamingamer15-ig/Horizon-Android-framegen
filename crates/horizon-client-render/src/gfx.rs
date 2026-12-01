@@ -7456,6 +7456,11 @@ impl Renderer {
                 .as_ref()
                 .and_then(|p| p.1.as_ref())
                 .is_some_and(|p| p.has_weather());
+        if frame.title || pack_post || native_post {
+            if let Some(generator) = &mut self.frame_gen {
+                generator.reset();
+            }
+        }
         let scaled = self.world_post.prepare(
             &self.device,
             [self.config.width, self.config.height],
