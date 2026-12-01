@@ -103,7 +103,8 @@ impl SimpleFrameGen {
     /// Encodes motion estimation followed by halfway-frame interpolation.
     ///
     /// The inputs must be same-sized, single-sampled colour textures matching
-    /// the configured display size.
+    /// the configured display size. `TextureView` does not expose its source
+    /// texture dimensions in wgpu, so the caller owns this invariant.
     pub fn dispatch(
         &self,
         device: &wgpu::Device,
@@ -111,19 +112,6 @@ impl SimpleFrameGen {
         previous: &wgpu::TextureView,
         current: &wgpu::TextureView,
     ) {
-        let previous_size = previous.texture().size();
-        let current_size = current.texture().size();
-        assert_eq!(
-            [previous_size.width, previous_size.height],
-            self.size,
-            "previous frame size does not match frame generator"
-        );
-        assert_eq!(
-            [current_size.width, current_size.height],
-            self.size,
-            "current frame size does not match frame generator"
-        );
-
         let motion_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Simple motion estimation bindings"),
             layout: &self.motion_pipeline.get_bind_group_layout(0),
