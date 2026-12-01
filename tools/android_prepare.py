@@ -92,6 +92,32 @@ def library_download_artifacts(manifest):
     return list(artifacts.values())
 
 
+def load_download_manifest(version, pins, manifest_path):
+    """Load the same pinned manifest horizon-prepare will import."""
+    pinned_manifest = pins.get('manifest_sha1')
+    if not pinned_manifest:
+        return json.loads(manifest_path.read_text())
+
+    pinned_path = ROOT / '.local/minecraft' / version / 'manifest.json'
+    pinned_path.parent.mkdir(parents=True, exist_ok=True)
+    if pinned_path.is_file():
+        actual = hashlib.sha1(pinned_path.read_bytes()).hexdigest()
+        if actual != pinned_manifest:
+            pinned_path.unlink()
+    if not pinned_path.is_file():
+        lab.download(
+            f"https://piston-meta.mojang.com/v1/packages/{pinned_manifest}/{version}.json",
+            pinned_path,
+            pinned_manifest,
+        )
+    manifest = json.loads(pinned_path.read_text())
+    if manifest.get('id') != version:
+        raise ValueError(
+            f"Pinned Minecraft manifest identifies {manifest.get('id')!r}, expected {version!r}"
+        )
+    return manifest
+
+
 def download_game(version, directory):
     pins = json.loads((ROOT / 'research-lock.json').read_text())['minecraft']
     if version != pins['version']:
@@ -104,31 +130,8 @@ def download_game(version, directory):
     versions = directory / 'versions' / version
     manifest_path = versions / f'{version}.json'
     lab.download(entry['url'], manifest_path, entry['sha1'])
-    # Use the exact manifest pinned by the engine for both downloading and importing.
-    # horizon-prepare prefers this pinned manifest over the launcher's current metadata.
-    # Downloading libraries from the mutable version-manifest URL while importing the
-    # pinned manifest can leave required paths (for example lwjgl-freetype) absent.
-    pinned_manifest = pins.get('manifest_sha1')
-    if pinned_manifest:
-        pinned_path = ROOT / '.local/minecraft' / version / 'manifest.json'
-        pinned_path.parent.mkdir(parents=True, exist_ok=True)
-        if pinned_path.is_file():
-            actual = hashlib.sha1(pinned_path.read_bytes()).hexdigest()
-            if actual != pinned_manifest:
-                pinned_path.unlink()
-        if not pinned_path.is_file():
-            lab.download(
-                f"https://piston-meta.mojang.com/v1/packages/{pinned_manifest}/{version}.json",
-                pinned_path,
-                pinned_manifest,
-            )
-        manifest = json.loads(pinned_path.read_text())
-        if manifest.get('id') != version:
-            raise ValueError(
-                f"Pinned Minecraft manifest identifies {manifest.get('id')!r}, expected {version!r}"
-            )
-    else:
-        manifest = json.loads(manifest_path.read_text())
+    # Download from the same pinned metadata horizon-prepare will import.
+    manifest = load_download_manifest(version, pins, manifest_path)
     files = []
     for side in ['client', 'server']:
         artifact = manifest['downloads'][side]
