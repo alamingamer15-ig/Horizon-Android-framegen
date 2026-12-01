@@ -73,5 +73,50 @@ class LibraryDownloadTests(unittest.TestCase):
                     ])
 
 
+class PinnedManifestTests(unittest.TestCase):
+    def test_downloads_from_engine_pinned_manifest(self):
+        pinned = json_bytes = b'{"id":"26.3","libraries":[{"name":"pinned"}]}'
+        checksum = android_prepare.hashlib.sha1(pinned).hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            latest = root / "26.3.json"
+            latest.write_text('{"id":"26.3","libraries":[{"name":"mutable"}]}')
+            pinned_path = root / ".local" / "minecraft" / "26.3" / "manifest.json"
+
+            def fake_download(url, destination, expected_sha1):
+                self.assertIn(checksum, url)
+                self.assertEqual(expected_sha1, checksum)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(pinned)
+
+            with patch.object(android_prepare, "ROOT", root), \\
+                 patch.object(android_prepare.lab, "download", side_effect=fake_download):
+                manifest = android_prepare.load_download_manifest(
+                    "26.3", {"manifest_sha1": checksum}, latest
+                )
+
+            self.assertEqual(manifest["libraries"][0]["name"], "pinned")
+            self.assertTrue(pinned_path.is_file())
+
+    def test_rejects_pinned_manifest_for_another_version(self):
+        pinned = b'{"id":"26.2"}'
+        checksum = android_prepare.hashlib.sha1(pinned).hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            latest = root / "26.3.json"
+            latest.write_text('{"id":"26.3"}')
+
+            def fake_download(url, destination, expected_sha1):
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(pinned)
+
+            with patch.object(android_prepare, "ROOT", root), \\
+                 patch.object(android_prepare.lab, "download", side_effect=fake_download):
+                with self.assertRaisesRegex(ValueError, "expected '26.3'"):
+                    android_prepare.load_download_manifest(
+                        "26.3", {"manifest_sha1": checksum}, latest
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
