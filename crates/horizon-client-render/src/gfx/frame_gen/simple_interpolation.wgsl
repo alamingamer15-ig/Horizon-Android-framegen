@@ -10,7 +10,7 @@ var current_frame: texture_2d<f32>;
 var motion_vectors: texture_2d<f32>;
 
 @group(0) @binding(3)
-var interpolated_output: texture_storage_2d<rgba16float, write>;
+var interpolated_output: texture_storage_2d<rgba8unorm, write>;
 
 fn clamp_position(position: vec2<f32>, size: vec2<i32>) -> vec2<i32> {
     let maximum = vec2<f32>(size - vec2<i32>(1));
