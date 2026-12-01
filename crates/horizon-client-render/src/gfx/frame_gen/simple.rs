@@ -198,3 +198,31 @@ impl SimpleFrameGen {
         &self.motion_view
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn motion_shader_validates() {
+        let module = naga::front::wgsl::parse_str(include_str!("frame_gen/simple_motion.wgsl"))
+            .expect("motion WGSL should parse");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("motion WGSL should validate");
+    }
+
+    #[test]
+    fn interpolation_shader_validates() {
+        let module =
+            naga::front::wgsl::parse_str(include_str!("frame_gen/simple_interpolation.wgsl"))
+                .expect("interpolation WGSL should parse");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("interpolation WGSL should validate");
+    }
+}
