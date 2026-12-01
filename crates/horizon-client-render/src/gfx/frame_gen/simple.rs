@@ -7,6 +7,7 @@
 
 pub struct SimpleFrameGen {
     size: [u32; 2],
+    input_format: wgpu::TextureFormat,
     previous_texture: wgpu::Texture,
     previous_view: wgpu::TextureView,
     has_previous: bool,
@@ -108,10 +109,11 @@ impl SimpleFrameGen {
             device,
             "Simple interpolated frame",
             size,
-            wgpu::TextureFormat::Rgba16Float,
+            wgpu::TextureFormat::Rgba8Unorm,
         );
         Self {
             size,
+            input_format,
             previous_texture,
             previous_view,
             has_previous: false,
@@ -235,7 +237,12 @@ impl SimpleFrameGen {
         }
     }
 
-    /// The generated halfway frame, in RGBA16Float.
+    /// Whether the cached textures match a new world target.
+    pub fn matches(&self, size: [u32; 2], input_format: wgpu::TextureFormat) -> bool {
+        self.size == size && self.input_format == input_format
+    }
+
+    /// The generated halfway frame, in RGBA8Unorm.
     pub fn output(&self) -> &wgpu::TextureView {
         &self.output_view
     }
