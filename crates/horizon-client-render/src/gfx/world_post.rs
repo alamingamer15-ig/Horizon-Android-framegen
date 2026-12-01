@@ -319,9 +319,10 @@ impl Post {
         device: &wgpu::Device,
         window: [u32; 2],
         always: bool,
+        force_target: bool,
     ) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
         self.pack_active = always;
-        if self.scale == 1.0 && !self.antialias && !self.taa_on && !always {
+        if self.scale == 1.0 && !self.antialias && !self.taa_on && !always && !force_target {
             self.target = None;
             return None;
         }
