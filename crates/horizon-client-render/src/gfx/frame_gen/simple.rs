@@ -90,9 +90,8 @@ fn compute_pipeline(
 impl SimpleFrameGen {
     /// Creates output and motion textures for a fixed display size.
     ///
-    /// Both internal textures use RGBA16Float so the prototype does not depend
-    /// on RG-only storage-image support. The caller must check that the selected
-    /// adapter supports RGBA16Float storage textures before constructing this.
+    /// Motion vectors use RGBA16Float; the reconstructed colour uses RGBA8Unorm.
+    /// The caller must check storage support for both formats before construction.
     pub fn new(
         device: &wgpu::Device,
         size: [u32; 2],
@@ -235,6 +234,11 @@ impl SimpleFrameGen {
             pass.set_bind_group(0, &interpolation_group, &[]);
             pass.dispatch_workgroups(groups.0, groups.1, 1);
         }
+    }
+
+    /// Discards temporal history after a scene change or unsupported render path.
+    pub fn reset(&mut self) {
+        self.has_previous = false;
     }
 
     /// Whether the cached textures match a new world target.
