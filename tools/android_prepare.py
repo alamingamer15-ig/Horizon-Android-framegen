@@ -38,10 +38,15 @@ def relative(base, value):
 
 def parallel_download(files):
     def one(item):
-        url, path, checksum = item
+        url, path, checksum = item[:3]
+        expected_size = item[3] if len(item) > 3 else None
         for attempt in range(4):
             try:
                 lab.download(url, path, checksum)
+                if expected_size is not None and path.stat().st_size != expected_size:
+                    raise ValueError(
+                        f"Size mismatch for {path}: expected {expected_size}, got {path.stat().st_size}"
+                    )
                 return
             except (OSError, ValueError):
                 if attempt == 3:
@@ -50,6 +55,41 @@ def parallel_download(files):
     with ThreadPoolExecutor(max_workers=8) as pool:
         for _ in pool.map(one, files):
             pass
+
+
+def library_download_artifacts(manifest):
+    """Return every library artifact and classifier in Mojang's manifest.
+
+    Fetching the complete dependency set avoids a mismatch between the host-side
+    downloader's OS-rule interpretation and horizon-prepare's own library selection.
+    Every entry is still verified by SHA-1, and the preparer imports only the libraries
+    applicable to its host platform.
+    """
+    artifacts = {}
+    for library in manifest.get("libraries", []):
+        downloads = library.get("downloads") or {}
+        candidates = []
+        artifact = downloads.get("artifact")
+        if artifact is not None:
+            candidates.append(artifact)
+        candidates.extend((downloads.get("classifiers") or {}).values())
+        for item in candidates:
+            path = item.get("path")
+            url = item.get("url")
+            checksum = item.get("sha1")
+            if not path or not url or not checksum:
+                raise ValueError(
+                    f"Malformed library download entry in {library.get('name', '<unnamed>')}"
+                )
+            size = item.get("size")
+            if size is not None and (not isinstance(size, int) or size < 0):
+                raise ValueError(f"Invalid download size for {path}: {size!r}")
+            record = (url, path, checksum, size)
+            previous = artifacts.get(path)
+            if previous is not None and previous != record:
+                raise ValueError(f"Conflicting library artifacts use the same path: {path}")
+            artifacts[path] = record
+    return list(artifacts.values())
 
 
 def download_game(version, directory):
@@ -85,18 +125,22 @@ def download_game(version, directory):
         artifact = manifest['downloads'][side]
         if artifact['sha1'] != pins[f'{side}_sha1']:
             raise ValueError(f'{side} jar differs from the engine pin')
-        files.append((artifact['url'], versions / f'{version}{"-server" if side == "server" else ""}.jar', artifact['sha1']))
-    for artifact in lab.client_library_artifacts(manifest):
-        files.append((artifact['url'], relative(directory / 'libraries', artifact['path']), artifact['sha1']))
+        files.append((artifact['url'], versions / f'{version}{"-server" if side == "server" else ""}.jar', artifact['sha1'], artifact.get('size')))
+    library_artifacts = library_download_artifacts(manifest)
+    for url, path, checksum, size in library_artifacts:
+        files.append((url, relative(directory / 'libraries', path), checksum, size))
     index = manifest['assetIndex']
     index_path = relative(directory / 'assets/indexes', f"{index['id']}.json")
     lab.download(index['url'], index_path, index['sha1'])
+    if index.get('size') is not None and index_path.stat().st_size != index['size']:
+        raise ValueError(f"Size mismatch for asset index {index['id']}: expected {index['size']}, got {index_path.stat().st_size}")
     objects = json.loads(index_path.read_text())['objects']
     for value in objects.values():
         checksum = value['hash']
         name = f'{checksum[:2]}/{checksum}'
-        files.append((f'https://resources.download.minecraft.net/{name}', directory / 'assets/objects' / name, checksum))
-    print(f'Downloading Minecraft {version}: {len(files)} verified files', flush=True)
+        files.append((f'https://resources.download.minecraft.net/{name}', directory / 'assets/objects' / name, checksum, value.get('size')))
+    print(f'Downloading Minecraft {version}: {len(files)} verified files '
+          f'({len(library_artifacts)} library artifacts/classifiers)', flush=True)
     parallel_download(files)
     return manifest, versions / f'{version}-server.jar'
 
@@ -115,7 +159,7 @@ def download_jdk(manifest, directory):
         path = relative(home, name)
         if info['type'] == 'file':
             artifact = info['downloads']['raw']
-            downloads.append((artifact['url'], path, artifact['sha1']))
+            downloads.append((artifact['url'], path, artifact['sha1'], info.get('size')))
     print(f'Downloading Mojang JDK: {component} ({len(downloads)} files)', flush=True)
     parallel_download(downloads)
     for name, info in files.items():
