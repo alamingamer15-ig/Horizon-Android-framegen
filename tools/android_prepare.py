@@ -104,22 +104,31 @@ def download_game(version, directory):
     versions = directory / 'versions' / version
     manifest_path = versions / f'{version}.json'
     lab.download(entry['url'], manifest_path, entry['sha1'])
-    # Seed the engine-pinned manifest so horizon-prepare always has an accepted version file
-    # even when upstream Mojang metadata is republished.
+    # Use the exact manifest pinned by the engine for both downloading and importing.
+    # horizon-prepare prefers this pinned manifest over the launcher's current metadata.
+    # Downloading libraries from the mutable version-manifest URL while importing the
+    # pinned manifest can leave required paths (for example lwjgl-freetype) absent.
     pinned_manifest = pins.get('manifest_sha1')
     if pinned_manifest:
-        destination = ROOT / '.local/minecraft' / version / 'manifest.json'
-        if not destination.is_file():
-            try:
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                lab.download(
-                    f"https://piston-meta.mojang.com/v1/packages/{pinned_manifest}/{version}.json",
-                    destination,
-                    pinned_manifest,
-                )
-            except Exception:
-                pass
-    manifest = json.loads(manifest_path.read_text())
+        pinned_path = ROOT / '.local/minecraft' / version / 'manifest.json'
+        pinned_path.parent.mkdir(parents=True, exist_ok=True)
+        if pinned_path.is_file():
+            actual = hashlib.sha1(pinned_path.read_bytes()).hexdigest()
+            if actual != pinned_manifest:
+                pinned_path.unlink()
+        if not pinned_path.is_file():
+            lab.download(
+                f"https://piston-meta.mojang.com/v1/packages/{pinned_manifest}/{version}.json",
+                pinned_path,
+                pinned_manifest,
+            )
+        manifest = json.loads(pinned_path.read_text())
+        if manifest.get('id') != version:
+            raise ValueError(
+                f"Pinned Minecraft manifest identifies {manifest.get('id')!r}, expected {version!r}"
+            )
+    else:
+        manifest = json.loads(manifest_path.read_text())
     files = []
     for side in ['client', 'server']:
         artifact = manifest['downloads'][side]
