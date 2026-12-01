@@ -39,7 +39,9 @@ fn estimate_motion(@builtin(global_invocation_id) id: vec3<u32>) {
             let offset = vec2<i32>(x, y);
             let sample_pixel = clamp_pixel(pixel + offset, size);
             let previous_luma = luma(textureLoad(previous_frame, sample_pixel, 0).rgb);
-            let difference = abs(current_luma - previous_luma);
+            // Prefer the smallest displacement when a flat region produces ties.
+            let displacement_penalty = f32(x * x + y * y) * 0.00001;
+            let difference = abs(current_luma - previous_luma) + displacement_penalty;
             if (difference < best_difference) {
                 best_difference = difference;
                 best_offset = offset;
