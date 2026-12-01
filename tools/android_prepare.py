@@ -159,7 +159,7 @@ def download_jdk(manifest, directory):
         path = relative(home, name)
         if info['type'] == 'file':
             artifact = info['downloads']['raw']
-            downloads.append((artifact['url'], path, artifact['sha1'], info.get('size')))
+            downloads.append((artifact['url'], path, artifact['sha1'], artifact.get('size')))
     print(f'Downloading Mojang JDK: {component} ({len(downloads)} files)', flush=True)
     parallel_download(downloads)
     for name, info in files.items():
