@@ -124,13 +124,13 @@ impl SimpleFrameGen {
             motion_pipeline: compute_pipeline(
                 device,
                 "Simple motion estimation",
-                include_str!("frame_gen/simple_motion.wgsl"),
+                include_str!("simple_motion.wgsl"),
                 "estimate_motion",
             ),
             interpolation_pipeline: compute_pipeline(
                 device,
                 "Simple frame interpolation",
-                include_str!("frame_gen/simple_interpolation.wgsl"),
+                include_str!("simple_interpolation.wgsl"),
                 "interpolate_frame",
             ),
         }
@@ -264,7 +264,7 @@ impl SimpleFrameGen {
 mod tests {
     #[test]
     fn motion_shader_validates() {
-        let module = naga::front::wgsl::parse_str(include_str!("frame_gen/simple_motion.wgsl"))
+        let module = naga::front::wgsl::parse_str(include_str!("simple_motion.wgsl"))
             .expect("motion WGSL should parse");
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn interpolation_shader_validates() {
         let module =
-            naga::front::wgsl::parse_str(include_str!("frame_gen/simple_interpolation.wgsl"))
+            naga::front::wgsl::parse_str(include_str!("simple_interpolation.wgsl"))
                 .expect("interpolation WGSL should parse");
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
