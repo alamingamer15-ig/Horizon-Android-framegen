@@ -15,6 +15,9 @@ const HISTORY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 struct WorldTarget {
     size: [u32; 2],
+    /// Retained alongside its view so temporal passes can copy the rendered world
+    /// into their own history textures without a CPU readback.
+    color_texture: wgpu::Texture,
     color: wgpu::TextureView,
     depth: wgpu::TextureView,
     group: wgpu::BindGroup,
@@ -350,8 +353,8 @@ impl Post {
             let sampled = wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC;
-            let color = make_tex("Scaled world", size, self.format, sampled)
-                .create_view(&Default::default());
+            let color_texture = make_tex("Scaled world", size, self.format, sampled);
+            let color = color_texture.create_view(&Default::default());
             // TEXTURE_BINDING: occlusion culling and TAA read it.
             let depth = make_tex(
                 "Scaled world depth",
@@ -407,6 +410,7 @@ impl Post {
             self.taa_this_frame.jitter[2] = 1.0;
             self.target = Some(WorldTarget {
                 size,
+                color_texture,
                 color,
                 depth,
                 group,
@@ -421,6 +425,12 @@ impl Post {
     /// The size of the world's own target, when it has one.
     pub fn size(&self) -> Option<[u32; 2]> {
         self.target.as_ref().map(|t| t.size)
+    }
+
+    /// The underlying world colour texture, for GPU-to-GPU temporal copies.
+    /// The returned texture is valid until the next prepare that resizes the target.
+    pub fn color_texture(&self) -> Option<&wgpu::Texture> {
+        self.target.as_ref().map(|t| &t.color_texture)
     }
 
     /// Bindings that copy (or anti-alias) `view` onto the screen in `finish_with`.
