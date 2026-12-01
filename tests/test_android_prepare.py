@@ -75,7 +75,7 @@ class LibraryDownloadTests(unittest.TestCase):
 
 class PinnedManifestTests(unittest.TestCase):
     def test_downloads_from_engine_pinned_manifest(self):
-        pinned = json_bytes = b'{"id":"26.3","libraries":[{"name":"pinned"}]}'
+        pinned = b'{"id":"26.3","libraries":[{"name":"pinned"}]}'
         checksum = android_prepare.hashlib.sha1(pinned).hexdigest()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
