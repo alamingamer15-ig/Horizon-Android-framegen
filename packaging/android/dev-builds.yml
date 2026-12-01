@@ -88,6 +88,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Use JDK 17 for Gradle
+        run: |
+          test -n "$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.14'
@@ -123,7 +128,7 @@ jobs:
           python3 tools/check_public_tree.py
           python3 -m unittest discover -s tests -p 'test_android_release_audit.py'
       - name: Prepare private engine inputs from official downloads
-        run: python3 tools/android_prepare.py --java-home "$JAVA_HOME"
+        run: python3 tools/android_prepare.py --java-home "$JAVA_HOME_25_X64"
       - name: Build optimized public dev APK
         env:
           ABI: ${{ matrix.abi }}
