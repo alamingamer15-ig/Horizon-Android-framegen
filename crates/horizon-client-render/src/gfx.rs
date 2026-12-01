@@ -892,6 +892,8 @@ pub struct Renderer {
     layout: crate::chunk::ColumnLayout,
     /// Resolution scale, FXAA and TAA (Horizon settings).
     world_post: world_post::Post,
+    /// Experimental GLES midpoint interpolation; absent when storage formats are unsupported.
+    frame_gen: Option<frame_gen::SimpleFrameGen>,
     #[cfg(target_os = "android")]
     frame_scale: Option<frame_scale::FrameScale>,
     #[cfg(target_os = "android")]
@@ -3676,6 +3678,28 @@ impl Renderer {
             });
         let depth = Self::depth(&device, &config);
         let world_post = world_post::Post::new(&device, config.format.remove_srgb_suffix());
+        let frame_gen_format = config.format.remove_srgb_suffix();
+        let frame_gen_storage_ok = adapter
+            .get_texture_format_features(wgpu::TextureFormat::Rgba16Float)
+            .allowed_usages
+            .contains(wgpu::TextureUsages::STORAGE_BINDING)
+            && adapter
+                .get_texture_format_features(wgpu::TextureFormat::Rgba8Unorm)
+                .allowed_usages
+                .contains(wgpu::TextureUsages::STORAGE_BINDING);
+        let frame_gen = if adapter_info.backend == wgpu::Backend::Gl && frame_gen_storage_ok {
+            log::info!("Horizon renderer: experimental GLES frame interpolation enabled");
+            Some(frame_gen::SimpleFrameGen::new(
+                &device,
+                [config.width, config.height],
+                frame_gen_format,
+            ))
+        } else {
+            if adapter_info.backend == wgpu::Backend::Gl {
+                log::warn!("Horizon renderer: frame interpolation unavailable (storage formats unsupported)");
+            }
+            None
+        };
         let uploads = upload::Uploads::new(&device);
         let section_uploads = upload::Uploads::with_chunk(&device, SECTION_UPLOAD_CHUNK);
         let stars = stars::Stars::new(
@@ -3881,6 +3905,7 @@ impl Renderer {
             occlusion: occlusion::Occlusion::new(crate::chunk::MIN_Y, crate::chunk::HEIGHT / 16),
             layout: crate::chunk::ColumnLayout::VANILLA,
             world_post,
+            frame_gen,
             #[cfg(target_os = "android")]
             frame_scale: None,
             #[cfg(target_os = "android")]
@@ -7435,6 +7460,7 @@ impl Renderer {
             &self.device,
             [self.config.width, self.config.height],
             pack_reads_world,
+            self.frame_gen.is_some() && !frame.title && !pack_post && !native_post,
         );
         let (world_view, world_depth) = match &scaled {
             Some((color, depth)) => (color, depth),
@@ -8599,9 +8625,35 @@ impl Renderer {
                 history_reset,
                 native.timing.as_mut(),
             );
-        } else if scaled.is_some() {
-            self.world_post
-                .finish(&self.queue, &mut encoder, &view_target);
+        } else if let Some((world_color, _)) = &scaled {
+            let generated = if !frame.title && !pack_post && !native_post {
+                let world_size = self.world_post.size().unwrap_or(size);
+                let input_format = self.config.format.remove_srgb_suffix();
+                if self.frame_gen.as_ref().is_some_and(|generator| {
+                    !generator.matches(world_size, input_format)
+                }) {
+                    self.frame_gen = Some(frame_gen::SimpleFrameGen::new(
+                        &self.device,
+                        world_size,
+                        input_format,
+                    ));
+                }
+                self.frame_gen.as_mut().and_then(|generator| {
+                    self.world_post.color_texture().and_then(|texture| {
+                        generator.process(&self.device, &mut encoder, texture, world_color)
+                    })
+                })
+            } else {
+                None
+            };
+            if let Some(generated) = generated {
+                let group = self.world_post.bind(&self.device, generated);
+                self.world_post
+                    .finish_with(&mut encoder, &view_target, &group);
+            } else {
+                self.world_post
+                    .finish(&self.queue, &mut encoder, &view_target);
+            }
         }
         if !frame.title {
             let (depth, depth_size) = match &scaled {
