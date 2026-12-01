@@ -9,3 +9,5 @@ mod interpolation;
 mod optical_flow;
 #[allow(dead_code)]
 mod simple;
+
+pub(super) use simple::SimpleFrameGen;
