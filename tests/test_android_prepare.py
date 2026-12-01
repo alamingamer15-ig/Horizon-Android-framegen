@@ -89,8 +89,7 @@ class PinnedManifestTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(pinned)
 
-            with patch.object(android_prepare, "ROOT", root), \\
-                 patch.object(android_prepare.lab, "download", side_effect=fake_download):
+            with (patch.object(android_prepare, "ROOT", root), patch.object(android_prepare.lab, "download", side_effect=fake_download)):
                 manifest = android_prepare.load_download_manifest(
                     "26.3", {"manifest_sha1": checksum}, latest
                 )
@@ -110,8 +109,7 @@ class PinnedManifestTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(pinned)
 
-            with patch.object(android_prepare, "ROOT", root), \\
-                 patch.object(android_prepare.lab, "download", side_effect=fake_download):
+            with (patch.object(android_prepare, "ROOT", root), patch.object(android_prepare.lab, "download", side_effect=fake_download)):
                 with self.assertRaisesRegex(ValueError, "expected '26.3'"):
                     android_prepare.load_download_manifest(
                         "26.3", {"manifest_sha1": checksum}, latest
