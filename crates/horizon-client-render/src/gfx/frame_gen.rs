@@ -1,9 +1,11 @@
-//! Frame generation: FSR 3.1's frame interpolation will show a frame halfway between each
-//! two real ones. So far this holds its optical flow and interpolation; the setting that
-//! runs them comes next.
+//! Frame generation experiments.
+//!
+//! The FSR 3.1 implementation is retained for the full-quality path. The small
+//! block-matching implementation is an intentionally simpler GLES-friendly prototype.
 
-// Unused until the renderer runs them.
 #[allow(dead_code)]
 mod interpolation;
 #[allow(dead_code)]
 mod optical_flow;
+#[allow(dead_code)]
+mod simple;
