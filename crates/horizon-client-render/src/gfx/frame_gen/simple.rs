@@ -2,8 +2,9 @@
 //!
 //! This is deliberately separate from the FSR 3.1 path. It estimates one motion
 //! vector per output pixel with a 7x7 search, then writes a halfway frame.
-//! It is not wired into presentation yet: the renderer must supply two consecutive
-//! world-colour frames and schedule the generated output between real presents.
+//! The GLES renderer captures consecutive world-colour frames and composites the
+//! midpoint into the current presentation. A separate display scheduler is still
+//! required to present both real and generated frames at 2x cadence.
 
 pub struct SimpleFrameGen {
     size: [u32; 2],
@@ -137,7 +138,8 @@ impl SimpleFrameGen {
 
     /// Captures the first frame, then generates a midpoint for each subsequent
     /// frame. The source texture must have COPY_SRC usage and match the configured
-    /// size and input format. The generated image is one frame behind by design.
+    /// size and input format. The returned midpoint is composited in place of the
+    /// current world image; this prototype does not yet schedule an extra present.
     pub fn process(
         &mut self,
         device: &wgpu::Device,
