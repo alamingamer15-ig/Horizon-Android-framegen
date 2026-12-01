@@ -7,6 +7,9 @@
 
 pub struct SimpleFrameGen {
     size: [u32; 2],
+    previous_texture: wgpu::Texture,
+    previous_view: wgpu::TextureView,
+    has_previous: bool,
     _motion: wgpu::Texture,
     motion_view: wgpu::TextureView,
     _output: wgpu::Texture,
@@ -40,6 +43,29 @@ fn make_texture(
     (texture, view)
 }
 
+fn make_history_texture(
+    device: &wgpu::Device,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Simple frame generation previous world"),
+        size: wgpu::Extent3d {
+            width: size[0].max(1),
+            height: size[1].max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    (texture, view)
+}
+
 fn compute_pipeline(
     device: &wgpu::Device,
     label: &'static str,
@@ -66,7 +92,12 @@ impl SimpleFrameGen {
     /// Both internal textures use RGBA16Float so the prototype does not depend
     /// on RG-only storage-image support. The caller must check that the selected
     /// adapter supports RGBA16Float storage textures before constructing this.
-    pub fn new(device: &wgpu::Device, size: [u32; 2]) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        size: [u32; 2],
+        input_format: wgpu::TextureFormat,
+    ) -> Self {
+        let (previous_texture, previous_view) = make_history_texture(device, size, input_format);
         let (motion, motion_view) = make_texture(
             device,
             "Simple frame generation motion vectors",
@@ -81,6 +112,9 @@ impl SimpleFrameGen {
         );
         Self {
             size,
+            previous_texture,
+            previous_view,
+            has_previous: false,
             _motion: motion,
             motion_view,
             _output: output,
@@ -100,11 +134,37 @@ impl SimpleFrameGen {
         }
     }
 
+    /// Captures the first frame, then generates a midpoint for each subsequent
+    /// frame. The source texture must have COPY_SRC usage and match the configured
+    /// size and input format. The generated image is one frame behind by design.
+    pub fn process(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        current_texture: &wgpu::Texture,
+        current_view: &wgpu::TextureView,
+    ) -> Option<&wgpu::TextureView> {
+        let ready = self.has_previous;
+        if ready {
+            self.dispatch(device, encoder, &self.previous_view, current_view);
+        }
+        encoder.copy_texture_to_texture(
+            current_texture.as_image_copy(),
+            self.previous_texture.as_image_copy(),
+            wgpu::Extent3d {
+                width: self.size[0],
+                height: self.size[1],
+                depth_or_array_layers: 1,
+            },
+        );
+        self.has_previous = true;
+        if ready { Some(&self.output_view) } else { None }
+    }
+
     /// Encodes motion estimation followed by halfway-frame interpolation.
     ///
-    /// The inputs must be same-sized, single-sampled colour textures matching
-    /// the configured display size. `TextureView` does not expose its source
-    /// texture dimensions in wgpu, so the caller owns this invariant.
+    /// The inputs must be same-sized, single-sampled colour texture views matching
+    /// the configured display size.
     pub fn dispatch(
         &self,
         device: &wgpu::Device,
